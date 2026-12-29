@@ -33,12 +33,14 @@ learn more (see **Maintaining this skill** at the bottom).
 ## Host toolchain (quick)
 
 ```sh
-source $HOME/dkproot/env.sh
+source /home/switchdev/dkproot/env.sh
 ```
 
-- Toolchain: `$HOME/dkproot/opt/devkitpro` (devkitA64, devkitARM, libnx,
+- Toolchain: `/home/switchdev/dkproot/opt/devkitpro` (devkitA64, devkitARM, libnx,
   switch-tools, portlibs/switch incl. SDL2/EGL/GLESv2/glapi/drm_nouveau, examples,
-  cmake).
+  cmake). `cavedev` has ACL access to `/home/switchdev`. Do **not** assume
+  `$HOME/dkproot/env.sh`: for `cavedev` `$HOME` is `/home/cavedev` and that path does not
+  exist.
 - **Do not** source `$DEVKITPRO/switchvars.sh` / `devkita64.sh`: they hardcode
   `DEVKITPRO=/opt/devkitpro`. `env.sh` sets `DEVKITPRO`, `DEVKITARM`, `PORTLIBS`,
   `PATH` correctly.
@@ -106,24 +108,90 @@ source $HOME/dkproot/env.sh
    ```
    (JSON hash field is `hash`; parent dirs are auto-created.) Deploy to both `.165` and
    `.171` when useful.
-3. Launch on console: hold **R** + press **A** on any game → hbmenu → open app folder →
-   app NRO. Verify with `curl :4150/screenshot -o shot.jpg` (ReadMediaFile/OCR).
+3. Launch on console: hold **R** + press **A** on any game; the first R+A opens the
+   user-confirm screen and a **second R+A** confirms the user and opens hbmenu (title
+   override). Then open the app folder/NRO. Verify with
+   `curl :4150/screenshot -o shot.jpg` (ReadMediaFile/OCR).
+   - Album applet → hbmenu (**Applet Mode**) is the remote-automatable fallback: from the
+     home menu press DOWN, navigate to the Album icon, press A. It runs NROs fine (a
+     raylib-nx game ran 60 fps + audio there) but is a library applet (lower memory, banner).
+   - sys-autopilot's virtual controller does **not** trigger the R+A override, and virtual
+     HOME does not open the system HOME overlay; use Album for remote tests or physical R+A
+     for a title-override launch.
 4. Alternative push+launch with stdout: in hbmenu press **Y** (NetLoader on TCP 28280),
    then `nxlink -a <ip> [-s] app.nro`. **Never probe/scan 28280** (even `nmap` as
    non-root uses connect scan and consumes NetLoader; one connection aborts the session).
    After a failed/consumed NetLoader the user must press Y again in hbmenu.
 5. Remote control/debug: sys-autopilot `/input/tap|hold|stick`, `/screenshot`,
    `/files`, `/titles`, `/install`, `/saves`, MCP `/mcp` (e.g. for agent loops).
+   - `/input/tap` body is `{"buttons":["A"],"durationMs":150}` — the field is
+     **`durationMs`** (not `duration_ms`; the latter is ignored and falls back to 100 ms).
+   - `/screenshot` may return `{"error":"capture failed","rc":"0xe0ce"}` for a few seconds
+     around app/boot transitions; retry after 2–4 s.
+   - `POST /power/restart` works for a deliberate reboot, but the console reboots to the
+     lock screen ("Press the same button three times"); unlock with A taps before the home
+     menu. Still never use restart as a casual probe (see Atmosphère update rules).
+   - sys-autopilot 1.6.0 has **no app launch/exit endpoint**; quit an app via its own
+     in-game menu or reboot. Call `POST /controller/detach` when finished injecting input.
 
 ### raylib-nx
 
-- Maintained port: <https://github.com/luizpestana/raylib-nx> (v6.2, Oct 2026).
+- Maintained port: <https://github.com/luizpestana/raylib-nx> (upstream v6.2, Oct 2026).
+  Local checkout `/home/switchdev/switch-homebrew/raylib-nx` reports
+  `RAYLIB_VERSION "6.5-dev"`; prebuilt `src/libraylib.a` sha256
+  `9d1a42860cb7668388e928476a8407beb2bfd455772346a162ad26e7a24aab28`.
 - Build library: `cd raylib-nx/src && make PLATFORM=PLATFORM_NX` (needs
   EGL/GLESv2/glapi/drm_nouveau portlibs, already present).
 - Project template: `raylib-nx/projects/switch-nx` (export `RAYLIB_NX=<repo>`;
   LIBS `-lraylib -lEGL -lGLESv2 -lglapi -ldrm_nouveau -lnx -lm`; clear ROMFS if unused).
-- Hardware-verified: `raylib-demo.nro` renders at 1280x720 on .165. Controls mapped by
-  `rcore_nx.c`; `WindowShouldClose()` ends when applet closes (HOME).
+- Hardware-verified in full game port (Creepers Crawl, 2026-12-29): 2D rendering,
+  RenderTexture2D lightmap with `BLEND_ADDITIVE`/`BLEND_MULTIPLIED`, XM
+  `LoadMusicStreamFromMemory`, WAV + synthesized sounds via audren, 60 fps vsync.
+- **Project build gotchas (verified):**
+  - Link with `aarch64-none-elf-g++` (EGL/GLES archives reference C++ runtime symbols such
+    as `operator new/delete`, `std::__throw_*`).
+  - Use `-L$(DEVKITPRO)/portlibs/switch/lib` and `-I$(DEVKITPRO)/portlibs/switch/include`
+    for EGL/GLESv2/glapi/drm_nouveau: `$PORTLIBS` from `env.sh` is
+    `.../opt/devkitpro/portlibs`, **not** `.../portlibs/switch` (devkitPro's
+    `switch_rules` overrides `PORTLIBS` to the `/switch` subdir; a self-contained Makefile
+    must do the same).
+  - The devkitPro template auto-globs basenames (`CFILES := $(notdir $(wildcard ...))`
+    + shared `VPATH`); **duplicate `.c` basenames in different source dirs collide**
+    (e.g. two `world.c`). Use explicit paths and path-preserving objects
+    (`build/%.o: %.c`) or rename.
+  - `.nro` packaging: `nacptool --create "Title" "Author" "1.0.0" app.nacp` then
+    `elf2nro app.elf app.nro --nacp=app.nacp`; without an icon use the default/no-icon
+    path. A 6–7 MB NRO (full game) uploads via `/files` fine.
+- **Display/pacing (verified):**
+  - `InitWindow(w,h)` calls `nwindowSetDimensions(nwindowGetDefault(), w, h)`; the EGL
+    buffer is exactly the requested size and the Switch compositor scales it to 1280×720.
+    A 960×544 pixel-art buffer gets a non-integer 1.333× upscale (soft). For a crisp
+    full-screen pixel game request **1280×720** and fill with scale 8/3 (visible logical
+    480×270, 1 logical px cropped top/bottom), or render 960×544 centered with margins —
+    margins look wrong if a lightmap darkens only the logical view (bright border,
+    dark center box). Full-screen fill matches the PlayOS 16:9 fill rule.
+  - `SetWindowState(FLAG_VSYNC_HINT)` (after `InitWindow`) → `eglSwapInterval(1)` and
+    stable 60 fps; `ClearWindowState(FLAG_VSYNC_HINT)` disables. `SetWindowSize()` is
+    unsupported at runtime.
+  - raylib calls `PollInputEvents()` from `EndDrawing()`; `WindowShouldClose()` calls
+    `appletMainLoop()` (non-blocking, one message poll). If the main loop can be
+    backgrounded without calling `WindowShouldClose()`, call `appletMainLoop()` from the
+    lifecycle poll and latch the exit result so you don't miss resume/terminate.
+  - `appletGetFocusState()` in libnx 4.12 returns `InFocus/OutOfFocus/Background`
+    (Background conflates HOME and sleep) and is refreshed by `appletMainLoop()`.
+  - Gamepad mapping in `rcore_nx.c` is positional: `RIGHT_FACE_DOWN`=B,
+    `RIGHT_FACE_RIGHT`=A, `RIGHT_FACE_LEFT`=Y, `RIGHT_FACE_UP`=X,
+    `MIDDLE_LEFT`=Minus, `MIDDLE_RIGHT`=Plus, `LEFT/RIGHT_TRIGGER_1`=L/R, sticks.
+- **Runtime/I/O notes (verified):**
+  - `sdmc:/` stdio (`fopen`, `mkdir`, `rename`) works in hbmenu-launched apps; write saves
+    via temp + `rename`. FAT directory metadata (file size) updates on close, so a log
+    file being written by a running app may show size 0 until the app exits.
+  - hbmenu launch has no captured stdout. For logs either use NetLoader `nxlink -s` or a
+    compile-time `SetTraceLogCallback` writing an SD file. raylib `TraceLog` levels are
+    `LOG_ALL=0, TRACE=1, DEBUG=2, INFO=3, WARNING=4, ERROR=5, FATAL=6` — index custom
+    level-prefix tables accordingly.
+  - Render-target textures are bottom-up: composite with a negative-height source rect, and
+    re-apply your 2D camera after `EndTextureMode()` if you rely on it.
 
 ## Updating Atmosphère while CFW runs (critical)
 

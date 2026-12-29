@@ -16,8 +16,22 @@ Atmosphère 1.12.3 with the tools below installed and verified.
     `hash`), directory listing JSON; PUT creates parent dirs; large uploads work
     (8 MB package3 tested); files open by running CFW are locked ("failed to open file
     for writing").
-  - `GET /screenshot` → JPEG 1280x720 (works on 1.12.3; use ReadMediaFile/OCR).
+  - `GET /screenshot` → JPEG 1280x720 (works on 1.12.3; use ReadMediaFile/OCR). Around
+    app/boot transitions it may return `{"error":"capture failed","rc":"0xe0ce"}`; wait
+    2–4 s and retry.
+  - File download: `curl -G "http://<ip>:4150/files" --data-urlencode "path=/switch/..." -o file`
+    (the GET `/files` handler returns listings for dirs and raw bytes for files; encode the
+    path query). Uploading uses `PUT /files?path=...`, and `GET /files/hash?path=...`
+    returns `{"hash":"<sha256>","size":...}`.
+  - Note: files being written by a running app (e.g. an SD log via stdio) can list with
+    `size: 0` until they are closed because FAT directory metadata is committed on close.
   - Input: `POST /input/tap|hold|release|stick|clear`, `/controller/attach|detach`.
+    Body for tap/hold/release is `{"buttons":["A","R"],"durationMs":150}` — the duration
+    key is `durationMs` (camelCase); `duration_ms` is ignored and defaults to 100 ms.
+    Call `/controller/detach` when done injecting so the virtual Pro Controller is removed.
+    The virtual controller does **not** trigger Atmosphère's R+A title-override, and its
+    HOME button does not open the system HOME overlay. It does drive normal system/app
+    input (home menu navigation, hbmenu, in-game controls).
   - `GET /titles`, `DELETE /titles?id=<16hex>` (verified deleting old Tinfoil NSP
     `050000BADDAD0000`), `PUT /install[?storage=sd|nand]`, `/saves*`.
   - `POST /power/restart` **reboots the console via `reboot_payload.bin`** — do not use
@@ -27,14 +41,37 @@ Atmosphère 1.12.3 with the tools below installed and verified.
   `$HOME/switch-deploy` + `/tmp/sys-autopilot/app`) is what we push via
   `nxlink` when sysmodule isn't installed.
 - Limitations: single-threaded HTTP; no TLS; `/ipc`/`service_dispatch` not in 1.6.0
-  binary (master only); no direct launch of installed titles.
+  binary (master only); no direct launch of installed titles; no app launch or exit
+  endpoint (quit via the app's own menu or reboot).
 
 Typical loop:
 ```sh
 curl -s -T app.nro "http://<switch-ip>:4150/files?path=/switch/app/app.nro"
 curl -s "http://<switch-ip>:4150/files/hash?path=/switch/app/app.nro"
 curl -s -o shot.jpg http://<switch-ip>:4150/screenshot
+curl -s -X POST http://<switch-ip>:4150/input/tap -H 'Content-Type: application/json' -d '{"buttons":["A"]}'
 ```
+
+### Launching an NRO by hand vs remote automation
+
+- **Title override (full app mode):** on the home menu hold **R** + press **A** on a game;
+  the first R+A opens the user-confirm screen and a **second R+A** confirms the user and
+  opens hbmenu. Navigate to the NRO and press A. If `override_config.ini` is missing or
+  `override_any_app_key` is not set, R+A just starts the game.
+- **Album applet (applet mode, remote-friendly):** from the home menu press DOWN to the
+  circular icons, navigate to the Album icon, press A. Atmosphère opens hbmenu in Applet
+  Mode. This is the reliable path when only sys-autopilot input is available, because its
+  virtual R does not trigger the R+A override. Applet mode runs raylib-nx homebrew fine
+  (full game at 60 fps + audio), but it is a library applet with less memory and an
+  "Applet Mode" banner; use title override for normal play.
+- **Lock screen after reboot:** `POST /power/restart` (deliberate only) reboots to the
+  lock/start screen. A single A press brings up "Press the same button three times.";
+  send a few short A taps (default 100 ms `durationMs` omitted works well; long presses or
+  bad spacing can fail to register) to reach the home menu.
+- **hbmenu folder with a single NRO:** pressing A on the folder launches straight into the
+  app. Back out with the app's QUIT GAME / pause menu where available.
+- **NetLoader/nxlink** remains the way to get stdout (`nxlink -a <ip> -s app.nro`) after
+  pressing Y in hbmenu on TCP 28280; never scan/probe 28280.
 
 ## Installed tools / applets (SD `/switch/`)
 

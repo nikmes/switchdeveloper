@@ -283,3 +283,70 @@ and open questions. Keep verified facts separate from assumptions.
 
 - Verified on hardware (2026-12-29): raylib-demo.nro runs on .165 (Atmosphère 1.12.3,
   fw 12.1.0) — EGL/GLES2 raylib-nx rendering works via hbmenu (R+A).
+
+
+## 2026-12-29 — First full raylib-nx game port: Creepers Crawl to both Switches
+
+- Ported a complete 2D game (single C source tree, raylib 6 API, ~6.6 MB NRO) to Switch
+  with a dedicated platform HAL; no raylib-nx/game-source forks. Toolchain:
+  `source /home/switchdev/dkproot/env.sh` (for `cavedev`, `$HOME` is `/home/cavedev`, so
+  the absolute `/home/switchdev/dkproot/env.sh` path matters), devkitA64 GCC 15.2.0,
+  libnx 4.12.0, local raylib-nx checkout reports `RAYLIB_VERSION "6.5-dev"` with
+  `src/libraylib.a` sha256
+  `9d1a42860cb7668388e928476a8407beb2bfd455772346a162ad26e7a24aab28`.
+- **Build fixes (verified):**
+  - Link with `aarch64-none-elf-g++`, not `gcc`: `libEGL.a` (nv50 codegen) needs C++
+    runtime symbols (`operator new[]/delete`, `std::__throw_*`).
+  - Portable libs are in `$(DEVKITPRO)/portlibs/switch/{lib,include}`; `$PORTLIBS` from
+    `env.sh` points to `.../portlibs` (devkitPro's `switch_rules` rewrites `PORTLIBS` to
+    the `/switch` subdir, custom Makefiles must do it too).
+  - Template basename auto-glob collides on duplicate C basenames in different dirs (two
+    `world.c`); use an explicit source list and `build-switch/<path>.o`.
+  - `nacptool --create` + `elf2nro --nacp=...` package cleanly without the template;
+    `NO_ICON`/default icon path works when the repo has no `.jpg`.
+  - Verified with `CAVE_TEST`/`TITLE_TEST`/production builds, zero warnings.
+- **Raylib-nx runtime verified on both Eristas (`.165` fw 12.1.0, `.171` fw 10.1.0,
+  Atmosphère 1.12.3):**
+  - `InitWindow(1280,720)` produces a native 1280×720 EGL buffer (`nwindowSetDimensions`
+    with requested size). A 960×544 buffer is upscaled by the compositor at 1.333×
+    (non-integer -> soft). For full-screen pixel art use 1280×720 and logical scale
+    `1280/480 = 8/3` (visible 480×270, 1 logical px cropped top/bottom), like the PlayOS
+    16:9 fill rule. An earlier exact-2× centered 960×544 viewport showed bright parallax
+    margins around a dark lightmap-multiplied center rectangle on the console and was
+    replaced.
+  - `SetWindowState(FLAG_VSYNC_HINT)` after `InitWindow` gives stable 60 fps: 600-frame
+    gameplay test `avg_ms=16.610 fps=60.20`, 150-frame title test `avg_ms=16.410
+    fps=60.94`, 6,140-frame (102 s) attract-demo soak `avg_ms=16.667 fps=60.00`.
+  - `RenderTexture2D` 480×272 + additive radial falloff + `BLEND_MULTIPLIED` composite
+    works as a 2D lightmap (`ready=1 fallback=0`); RT textures are bottom-up (negative
+    source rect) and the 2D camera must be re-applied after `EndTextureMode`.
+  - audren audio works: 48 kHz stereo, embedded XM via
+    `LoadMusicStreamFromMemory(".xm", ...)`, WAV SFX and a procedural synthesized sound
+    all initialized and played (`jump=1 coin=1 music=1 thunder=1`).
+  - `sdmc:/switch/<app>/` stdio works (`mkdir`, `fopen`, temp+`rename` save); an 8-byte
+    save persisted across quit. FAT directory size for an open log file reads 0 until the
+    app exits and closes it.
+  - Gamepad mapping confirmed: B (`RIGHT_FACE_DOWN`) confirm/start, Minus (`MIDDLE_LEFT`)
+    pause, D-pad navigation, A (`RIGHT_FACE_RIGHT`) back.
+  - `WindowShouldClose()` calls `appletMainLoop()`; `PollInputEvents()` runs from
+    `EndDrawing()`. If a background branch skips `WindowShouldClose`, call
+    `appletMainLoop()` inside the lifecycle poll and latch exit. `appletGetFocusState()`
+    returns InFocus/OutOfFocus/Background (Background conflates HOME and sleep) and needs
+    `appletMainLoop()` to refresh. Hardware sleep/Home-resume was not exercised (waking
+    needs the physical power button; virtual HOME is ignored).
+- **Deploy/launch quirks (sys-autopilot 1.6.0):**
+  - `/input/tap` duration field is `durationMs` (camelCase); `duration_ms` is ignored.
+  - Virtual R does not trigger Atmosphère's R+A title override; virtual HOME does not open
+    the system overlay. Manual launch: R+A once for user confirm, R+A again for hbmenu.
+    Remote launch: home menu → DOWN → navigate to Album → A opens hbmenu in Applet Mode;
+    the game runs at 60 fps with audio there too.
+  - sys-autopilot has no launch/exit endpoint. After `/power/restart`, unlock the lock
+    screen with A taps ("Press the same button three times"), spacing short 100 ms taps.
+  - `/screenshot` can return `capture failed` (`rc=0xe0ce`) for a few seconds during
+    boot/app transitions; retry after 2–4 s. `/files` PUT creates parent dirs and
+    `/files/hash` verifies sha256; GET `/files` needs `--data-urlencode path=...`.
+  - Call `/controller/detach` after remote input tests.
+- Verified regression on host + other targets: build matrix passed host tests, PlayOS
+  desktop/device, PSP default/CAVE_TEST/TITLE_TEST and PSP preprocess token check.
+- Open items: Switch sleep/Home lifecycle on real hardware; Switch 3D backend (raylib-nx
+  GLES2 `Camera3D`/meshes) spike.
