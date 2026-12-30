@@ -289,8 +289,8 @@ and open questions. Keep verified facts separate from assumptions.
 
 - Ported a complete 2D game (single C source tree, raylib 6 API, ~6.6 MB NRO) to Switch
   with a dedicated platform HAL; no raylib-nx/game-source forks. Toolchain:
-  `source $HOME/dkproot/env.sh` (for `<agent-user>`, `$HOME` is `<agent-home>`, so
-  the absolute `$HOME/dkproot/env.sh` path matters), devkitA64 GCC 15.2.0,
+  `source $HOME/dkproot/env.sh` (another local account's `$HOME` differs, so the
+  absolute `$HOME/dkproot/env.sh` path matters), devkitA64 GCC 15.2.0,
   libnx 4.12.0, local raylib-nx checkout reports `RAYLIB_VERSION "6.5-dev"` with
   `src/libraylib.a` sha256
   `9d1a42860cb7668388e928476a8407beb2bfd455772346a162ad26e7a24aab28`.

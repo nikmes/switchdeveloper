@@ -39,9 +39,9 @@ source $HOME/dkproot/env.sh
 
 - Toolchain: `$HOME/dkproot/opt/devkitpro` (devkitA64, devkitARM, libnx,
   switch-tools, portlibs/switch incl. SDL2/EGL/GLESv2/glapi/drm_nouveau, examples,
-  cmake). `<agent-user>` has ACL access to `$HOME`. Do **not** assume
-  `$HOME/dkproot/env.sh`: for `<agent-user>` `$HOME` is `<agent-home>` and that path does not
-  exist.
+  cmake). The toolchain tree is readable by other local accounts via ACL. Do **not**
+  assume `$HOME/dkproot/env.sh` exists for every user (another account's `$HOME` may
+  differ); use the absolute path shown above.
 - **Do not** source `$DEVKITPRO/switchvars.sh` / `devkita64.sh`: they hardcode
   `DEVKITPRO=/opt/devkitpro`. `env.sh` sets `DEVKITPRO`, `DEVKITARM`, `PORTLIBS`,
   `PATH` correctly.

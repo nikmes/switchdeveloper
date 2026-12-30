@@ -26,8 +26,8 @@ Docker alternative: `docker run --rm -it -v "$PWD":/work -w /work devkitpro/devk
 - No sudo; devkitPro/switchbrew domains Cloudflare 403; docker socket root-only;
   GitHub reachable. Workaround: pulled `devkitpro/devkita64:latest` layers via Docker
   Hub registry API and extracted `opt/devkitpro` to `$HOME/dkproot`.
-- Toolchain path: `$HOME/dkproot/opt/devkitpro` (~1.2 GB); `<agent-user>` has ACL
-  access. (`$HOME` for `<agent-user>` is `<agent-home>`, so use the absolute path below.)
+- Toolchain path: `$HOME/dkproot/opt/devkitpro` (~1.2 GB; readable by other local
+  accounts via ACL). Other accounts' `$HOME` may differ, so use the absolute path below.
 - Activate:
   ```sh
   source $HOME/dkproot/env.sh
