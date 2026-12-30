@@ -110,6 +110,9 @@ sys-ftpd for now — see S4 note).
 - Works alongside Kickstand: NROs launched by `kickstand run` remained debuggable
   with the stub enabled (Kickstand attaches via svcDebugActiveProcess to apps it
   launched; it cannot attach to an NRO launched from hbmenu/nxlink — see below).
+- Breakpoint/symbol test: get NRO base from `kickstand memory`, then
+  `add-symbol-file app.elf <base>`, `break consoleUpdate`, `continue`; hit and
+  symbolized `bt` to source line work. Always `detach`.
 
 ## SysDVR 6.3 (S2)
 
@@ -124,6 +127,9 @@ sys-ftpd for now — see S4 note).
   system UI. Non-monotonic DTS warnings are benign.
 - Managed dotnet SysDVR client needs ffmpeg 7+ (libavcodec.so.59) and SDL2; host has
   ffmpeg 6, so use RTSP mode. Zip staged `switch-deploy/sysdvr/SysDVR.zip`.
+- Post-reboot: sysmodule `sysmodule` pid 130 is present in gdb process list (boot2).
+  USB mode untested (no Switch USB device attached to host: `lsusb` shows no
+  `057e:xxxx`); RTSP capture requires a recording-enabled game running.
 
 ## Kickstand 0.1.2 (S3)
 
@@ -150,9 +156,49 @@ sys-ftpd for now — see S4 note).
   commands work and symbolize `nro+0x...`.
 - **SD allowlist**: scripted/agent CLI runs refuse paths outside Kickstand's dirs
   (`/switch` etc.) with "outside the folders agents may read without asking". The
-  user can run `kickstand allow /switch` (add `--write`) in a terminal, or configure
-  `~/.config/kickstand/projects.json` (each project's dest folder is auto-allowed).
-  Local files uploaded via `kickstand run` go to `/switch/kickstand/` (allowed).
+  user must type `kickstand allow /switch` (add `--write`) in a terminal themselves —
+  an agent/script gets "type `kickstand allow` in a terminal yourself". Alternative:
+  configure `~/.config/kickstand/projects.json` (each project's dest folder is
+  auto-allowed). Local files uploaded via `kickstand run` go to
+  `/switch/kickstand/` (allowed).
+- **projects.json** (configured 2026-12-30) at `~/.config/kickstand/projects.json`:
+  - `hello-switch`: dir `$HOME/switch-homebrew/hello-switch`, build
+    `bash -c 'source $HOME/dkproot/env.sh && make -j4'`, dest
+    `/switch/hello-switch/hello-switch.nro`.
+  - `raylib-demo`: dir `$HOME/switch-homebrew/raylib-demo`, build sources env +
+    `export RAYLIB_NX=$HOME/switch-homebrew/raylib-nx`, dest
+    `/switch/raylib-demo/raylib-demo.nro`.
+  - Verified: `kickstand test hello-switch --seconds 5` and `kickstand test
+    raylib-demo --seconds 5` build, verify NRO/ELF build id, deploy, launch and
+    supervise.
+- **libkickstand hot reload** (verified 2026-12-30): source copied to
+  `$HOME/switch-deploy/kickstand/libkickstand`, built `libkickstand.a` with devkitA64
+  (`make -C ...`). Both `hello-switch` and `raylib-demo` Makefiles include
+  `$(KICKSTAND_DIR)/kickstand.mk`, add `$(KICKSTAND_LDFLAGS)`, and link
+  `-L$(KICKSTAND_DIR) -lkickstand` before other libs (force relink with `make clean`).
+  `kickstand reload <nro> --dest /switch/kickstand/hello-switch.nro --elf <elf>` took
+  the `next-load` hook path: "reloaded through the app's next-load hook in 10.3 s
+  (upload 0.13 s, exit 0.15 s)" — same hbloader pid, no hbmenu. NRO contains
+  `kickstand-lib/1`/`kickstand/next-load` markers (`strings` shows them).
+- **GDB breakpoint test** (2026-12-30): after `kickstand test hello-switch`, NRO base
+  from `kickstand memory`; `aarch64-none-elf-gdb` → `target extended-remote
+  <ip>:22225` → `attach <pid>` → `add-symbol-file hello-switch.elf <NRO base>` →
+  `break consoleUpdate` → `continue` hit the breakpoint, `bt` showed
+  `consoleUpdate ← main source/main.cpp:45`, `detach` clean.
+- **Reboot/boot2 verification** (2026-12-30): `POST :4150/power/restart` returned in
+  ~14 s; console booted CFW automatically. Kickstand sysmodule (pid 131, `sys-kicksta`)
+  starts at boot with boot2, daemon answers after ~45 s; gdb 22225 works; gdb process
+  list shows `autopilot 127`, `sys-ftpd 128`, `sysmodule 130` (SysDVR), `sys-kicksta
+  131`.
+- **sys-autopilot hang risk**: right after boot, `GET /screenshot` returned 500
+  (`rc 0xe0ce`) and the next `/screenshot` hung; sys-autopilot is single-threaded and
+  then reset all HTTP connections (`curl` exit 56/000) until a reboot, while Kickstand
+  (28790), gdb (22225) and FTP (5000) kept working. Avoid `/screenshot` during
+  boot/lock-screen transitions; prefer Kickstand `screenshot` or wait for a running
+  app. Recovery needs a console reboot (user power cycle / RCM).
+- Kickstand `reboot` requires `/atmosphere/reboot_payload.bin` to be a hekate payload
+  (`ICTC` magic at 0x118); the default 1.12.3 fusee.bin fails with "isn't hekate (no
+  ICTC magic), refusing to reboot into it". Leave reboot_payload = fusee.bin.
 - `run sdmc:/switch/hello-switch/hello-switch.nro` worked on hardware (screen showed
   Hello homebrew); stdout stream printed nothing for that build (libnx printf may need
   `-s`/console output path; not blocking).

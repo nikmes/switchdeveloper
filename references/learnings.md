@@ -478,3 +478,49 @@ and open questions. Keep verified facts separate from assumptions.
 - Remaining: .171 is asleep — S1 (write system_settings.ini + reboot), S2 (SysDVR
   files), S3 (Kickstand) still pending there; parked HOS 16+ stack waits for firmware
   update.
+
+## 2026-12-30 — .165 follow-ups: projects, libkickstand, GDB breakpoint, reboot verify
+
+- Created `~/.config/kickstand/projects.json` with `hello-switch` and `raylib-demo`
+  (build commands source `$HOME/dkproot/env.sh`; raylib-demo exports `RAYLIB_NX`).
+  `kickstand test hello-switch --seconds 5` and `kickstand test raylib-demo --seconds
+  5` both: built, NRO matched ELF (build id), deployed to `/switch/<project>/`, launched,
+  still running after 5 s.
+- `kickstand allow /switch` cannot be run by an agent/script: refuses with "type
+  `kickstand allow` in a terminal yourself". User must run it in their terminal.
+- libkickstand: copied `libkickstand/` from Angle-Brackets/kickstand v0.1.2 to
+  `$HOME/switch-deploy/kickstand/libkickstand`; built `libkickstand.a` with devkitA64.
+  Added to both hello-switch and raylib-demo Makefiles (`include kickstand.mk`,
+  `LDFLAGS += $(KICKSTAND_LDFLAGS)`, `LIBS := -L$(KICKSTAND_DIR) -lkickstand ...`),
+  forced relink with `make clean`; `strings <nro>` now has 7 kickstand markers.
+  Verified hot reload: `kickstand reload hello-switch.nro --dest
+  /switch/kickstand/hello-switch.nro --elf hello-switch.elf` →
+  "reloaded through the app's next-load hook in 10.3 s (upload 0.13 s, exit 0.15 s)";
+  app claimed next-load 0.15 s after request, same pid 157, no hbmenu.
+- GDB deep test: after Kickstand launched hello-switch (pid 155, NRO base 0x15a7881000
+  from `kickstand memory`), attached via `target extended-remote :22225`, `attach 155`,
+  `add-symbol-file hello-switch.elf 0x15a7881000`, `break consoleUpdate`, `continue`
+  hit breakpoint, `bt` showed `consoleUpdate ← main (source/main.cpp:45)`, detached
+  cleanly.
+- Reboot verification: `POST :4150/power/restart` (reboot_payload verified = 1.12.3
+  fusee hash db98505a…) rebooted into CFW in ~14 s. After network came up: Kickstand
+  daemon (`sys-kicksta` pid 131, boot2 true) answered; gdb 22225 listed `autopilot 127`,
+  `sys-ftpd 128`, `sysmodule 130` (SysDVR), `sys-kicksta 131`; ports 4150/22225/6666/
+  28790 open once Wi-Fi ready (~60 s; early checks raced wifi connect).
+- **Incident**: calling `/screenshot` shortly after reboot returned 500 (`rc 0xe0ce`)
+  and the next `/screenshot` hung; sys-autopilot (single-threaded HTTP) then reset all
+  connections (curl http=000 / exit 56) while Kickstand 28790, GDB 22225 and FTP 5000
+  kept working. No remote restart method: `/power/restart` HTTP is down, Kickstand
+  `reboot` refuses because `/atmosphere/reboot_payload.bin` is fusee, not hekate
+  (`ICTC` at 0x118). Fix requires user power-cycle/reboot. Lesson: never call
+  `/screenshot` during boot/lock screen.
+- While testing a hekate warm-reboot path via FTP, `reboot_payload.bin` was temporarily
+  overwritten then restored and verified byte-identical to 1.12.3 fusee (sha db98505a…).
+  Aborted the hekate path because the FTP download of the hekate `update.bin` truncated
+  at 99804/137302 bytes; don't reboot on an unverified payload.
+- SysDVR post-reboot: sysmodule 130 present at boot (boot2). USB path untested — no
+  Switch USB device attached (`lsusb` shows no 057e); RTSP capture needs a
+  recording-enabled game running. `kickstand launch Crash` failed ("didn't start … may
+  need game card, rights or online check"), so did not re-capture RTSP after reboot.
+- Final state: `.165` booted, unlocked, no app running, Kickstand daemon alive;
+  sys-autopilot HTTP wedged until reboot; project builds and libkickstand linked.

@@ -26,11 +26,11 @@ Docker alternative: `docker run --rm -it -v "$PWD":/work -w /work devkitpro/devk
 - No sudo; devkitPro/switchbrew domains Cloudflare 403; docker socket root-only;
   GitHub reachable. Workaround: pulled `devkitpro/devkita64:latest` layers via Docker
   Hub registry API and extracted `opt/devkitpro` to `$HOME/dkproot`.
-- Toolchain path: `/home/switchdev/dkproot/opt/devkitpro` (~1.2 GB); `cavedev` has ACL
-  access. (`$HOME` for `cavedev` is `/home/cavedev`, so use the absolute path below.)
+- Toolchain path: `$HOME/dkproot/opt/devkitpro` (~1.2 GB); `<agent-user>` has ACL
+  access. (`$HOME` for `<agent-user>` is `<agent-home>`, so use the absolute path below.)
 - Activate:
   ```sh
-  source /home/switchdev/dkproot/env.sh
+  source $HOME/dkproot/env.sh
   ```
   Sets `DEVKITPRO`, `DEVKITARM`, `PORTLIBS`, `PATH`. Do **not** source
   `$DEVKITPRO/switchvars.sh`/`devkita64.sh` (they hardcode `/opt/devkitpro`).
@@ -75,23 +75,23 @@ Docker alternative: `docker run --rm -it -v "$PWD":/work -w /work devkitpro/devk
 
 - Repo: <https://github.com/luizpestana/raylib-nx> (upstream v6.2, Oct 2026; 121★). Not
   part of devkitPro packages; build from source.
-- Local checkout: `/home/switchdev/switch-homebrew/raylib-nx`, header reports
+- Local checkout: `$HOME/switch-homebrew/raylib-nx`, header reports
   `RAYLIB_VERSION "6.5-dev"`; prebuilt `src/libraylib.a` sha256
   `9d1a42860cb7668388e928476a8407beb2bfd455772346a162ad26e7a24aab28`.
 - Build library:
   ```sh
-  source /home/switchdev/dkproot/env.sh
-  cd /home/switchdev/switch-homebrew/raylib-nx/src
+  source $HOME/dkproot/env.sh
+  cd $HOME/switch-homebrew/raylib-nx/src
   make PLATFORM=PLATFORM_NX -j8        # -> src/libraylib.a
   ```
 - Project template: `raylib-nx/projects/switch-nx` (copy Makefile/icon; source in
-  `source/`; needs `export RAYLIB_NX=/home/switchdev/switch-homebrew/raylib-nx`).
+  `source/`; needs `export RAYLIB_NX=$HOME/switch-homebrew/raylib-nx`).
   Link libs in Makefile: `-lraylib -lEGL -lGLESv2 -lglapi -ldrm_nouveau -lnx -lm`;
   include paths `-I$(RAYLIB_NX)/src -I$(RAYLIB_NX)/src/switch-nx`;
   lib dirs `-L$(RAYLIB_NX)/src` plus `-L$(DEVKITPRO)/portlibs/switch/lib` and
   `-L$(DEVKITPRO)/libnx/lib` (and matching `/include` dirs). Link with
   `aarch64-none-elf-g++`.
-- Demo source: `/home/switchdev/switch-homebrew/raylib-demo/`; built and verified on
+- Demo source: `$HOME/switch-homebrew/raylib-demo/`; built and verified on
   hardware (renders 1280x720 on fw 12.1.0 / Atmosphère 1.12.3).
 - Verified feature set (full 2D game port, 2026-12-29): 2D batch/shapes/text,
   RenderTexture2D + `BLEND_ADDITIVE`/`BLEND_MULTIPLIED` (2D lightmap), XM music via

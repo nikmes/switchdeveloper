@@ -34,13 +34,13 @@ learn more (see **Maintaining this skill** at the bottom).
 ## Host toolchain (quick)
 
 ```sh
-source /home/switchdev/dkproot/env.sh
+source $HOME/dkproot/env.sh
 ```
 
-- Toolchain: `/home/switchdev/dkproot/opt/devkitpro` (devkitA64, devkitARM, libnx,
+- Toolchain: `$HOME/dkproot/opt/devkitpro` (devkitA64, devkitARM, libnx,
   switch-tools, portlibs/switch incl. SDL2/EGL/GLESv2/glapi/drm_nouveau, examples,
-  cmake). `cavedev` has ACL access to `/home/switchdev`. Do **not** assume
-  `$HOME/dkproot/env.sh`: for `cavedev` `$HOME` is `/home/cavedev` and that path does not
+  cmake). `<agent-user>` has ACL access to `$HOME`. Do **not** assume
+  `$HOME/dkproot/env.sh`: for `<agent-user>` `$HOME` is `<agent-home>` and that path does not
   exist.
 - **Do not** source `$DEVKITPRO/switchvars.sh` / `devkita64.sh`: they hardcode
   `DEVKITPRO=/opt/devkitpro`. `env.sh` sets `DEVKITPRO`, `DEVKITARM`, `PORTLIBS`,
@@ -90,12 +90,16 @@ source /home/switchdev/dkproot/env.sh
       `enable_standalone_gdbstub = u8!0x1`, TCP **22225** (always `detach` in gdb).
     - SysDVR 6.3 sysmodule `00FF0000A53BB665` (boot2), `/config/sysdvr/rtsp`,
       `/switch/SysDVR-conf.nro`; RTSP `rtsp://<switch-ip>:6666/`.
-    - Kickstand 0.1.2 sysmodule `42000000004D4350` (boot2) +
+    - Kickstand 0.1.2 sysmodule `42000000004D4350` (boot2 verified across reboot) +
       `/switch/kickstand/kickstand.nro`, daemon TCP 28790; host PC paired
       (`~/.config/kickstand/`), CLI at
       `switch-deploy/kickstand/linux/kickstand-0.1.2-x86_64-unknown-linux-gnu/kickstand`.
       `memory`/`threads` only work on NROs launched via `kickstand run`; SD paths need
-      `kickstand allow /switch` typed by the user (or a `projects.json` entry).
+      `kickstand allow /switch` typed by the user (agent/script calls are refused).
+      `projects.json` entries for `hello-switch` + `raylib-demo`; `kickstand test
+      <project>` builds/deploys/launches/supervises. `libkickstand.a` built at
+      `switch-deploy/kickstand/libkickstand` and linked into both projects (verified
+      `kickstand reload` via next-load hook, same pid, no hbmenu).
     - .171 still needs S1/S2/S3 when online (write system_settings.ini, copy SysDVR zip,
       install Kickstand).
   - `switch/DBI/DBI.nro` + `dbi.config` (DBI 912, Russian UI), `switch/Goldleaf/Goldleaf.nro`
@@ -155,7 +159,7 @@ source /home/switchdev/dkproot/env.sh
 ### raylib-nx
 
 - Maintained port: <https://github.com/luizpestana/raylib-nx> (upstream v6.2, Oct 2026).
-  Local checkout `/home/switchdev/switch-homebrew/raylib-nx` reports
+  Local checkout `$HOME/switch-homebrew/raylib-nx` reports
   `RAYLIB_VERSION "6.5-dev"`; prebuilt `src/libraylib.a` sha256
   `9d1a42860cb7668388e928476a8407beb2bfd455772346a162ad26e7a24aab28`.
 - Build library: `cd raylib-nx/src && make PLATFORM=PLATFORM_NX` (needs
@@ -237,6 +241,19 @@ source /home/switchdev/dkproot/env.sh
   fusee-secondary/romfs intact) or boot Hekate and use Tools → USB Mass Storage to fix SD.
 - `reboot_to_payload.nro` reads `/atmosphere/reboot_payload.bin` at runtime and calls
   `bpc:ams SetRebootPayload`; works on 0.19.x and 1.12.3.
+
+## Known console hazards (2026-12-30)
+
+- **sys-autopilot `/screenshot` can wedge the server**: during boot/lock-screen
+  transitions `/screenshot` may return 500 `rc=0xe0ce`, hang the next request, and
+  leave the single-threaded HTTP server resetting connections until a console reboot
+  (Kickstand/gdb/FTP stay up). Avoid calling it while booting or on the lock screen;
+  use Kickstand `screenshot` when possible. Recovery = user power-cycle / reboot.
+- **GDB**: always `detach` on exit; hard exit can wedge the stub until reboot.
+- **Kickstand reboot** refuses unless `/atmosphere/reboot_payload.bin` is a hekate
+  payload (ICTC at 0x118); keep it = 1.12.3 `fusee.bin`. Do not overwrite it via FTP
+  casually (FTP writes work; verify hash after).
+- **hbmenu R+A** needs R held through the profile-picker confirm (see above).
 
 ## Known environment blockers (host)
 
