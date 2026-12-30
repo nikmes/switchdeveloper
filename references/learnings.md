@@ -524,3 +524,37 @@ and open questions. Keep verified facts separate from assumptions.
   need game card, rights or online check"), so did not re-capture RTSP after reboot.
 - Final state: `.165` booted, unlocked, no app running, Kickstand daemon alive;
   sys-autopilot HTTP wedged until reboot; project builds and libkickstand linked.
+
+## 2026-12-30 — .171 Sprint 01 completion (GDB, SysDVR, Kickstand)
+
+- Uploaded to `.171`: `/atmosphere/config/system_settings.ini`
+  (`[atmosphere]` + `enable_standalone_gdbstub = u8!0x1`), SysDVR 6.3 files
+  (`atmosphere/contents/00FF0000A53BB665/{exefs.nsp,flags/boot2.flag,toolbox.json}`,
+  `config/sysdvr/rtsp`, `switch/SysDVR-conf.nro`), `/switch/kickstand/kickstand.nro`.
+  Verified reboot_payload = 1.12.3 fusee (sha db98505a…) before `POST /power/restart`;
+  console booted CFW in ~20-30 s.
+- S1 verified: GDB 22225 answers; `info os processes` on .171 lists SysDVR `sysmodule`
+  129, `sys-ftpd` 130, `autopilot` 132, etc. (old `sys:clk` 128, `ovlloader` 131,
+  `overlayDisp` 135 remain running).
+- S2: SysDVR sysmodule 129 started at boot and port 6666 opened once Wi-Fi connected.
+  After a later reboot the `00FF0000A53BB665` folder was empty (only folder itself
+  remained; rtsp marker + conf NRO intact) and SysDVR was missing from the process list
+  → re-uploaded exefs/boot2/toolbox, rebooted, SysDVR back (pid 129, 6666 open). Cause
+  unknown; check file presence if SysDVR absent.
+- S3 Kickstand: opened hbmenu on .171 via autopilot input — unlock with B×3, then hold
+  R + tap A through profile confirm (worked once screen awake; first attempt before
+  unlock did nothing). hbmenu opened; pressed Y (NetLoader), `nxlink -a <second-switch-ip>
+  kickstand.nro` launched NRO (pair code 959410). `kickstand pair 959410 --host
+  <second-switch-ip>` OK (note: rewrote `~/.config/kickstand/host` to .171).
+  `sysmodule install` uploaded NSP+token but failed "the Album didn't open" (NRO in
+  full override mode), status installed=true pid=None. `sysmodule start` → pid 138,
+  `sysmodule enable` → boot2 true. After `kickstand exit`/reboot, Kickstand answered
+  as Sysmodule pid 129 boot2 true (`kickstand ping --host <second-switch-ip>`); verified again after
+  the final SysDVR re-upload reboot (pid 130 sys-kicksta).
+- Network/sleep: `.171` repeatedly went unreachable after ~1-2 min at lock screen
+  (ping fail, autopilot timeouts) and recovered when user woke it; Kickstand ping works
+  once awake. Avoid `/screenshot` on boot/lock screen — it wedged sys-autopilot 4150
+  again on .171 (needed RCM fusee injection after user forced power off + VOL+ power
+  on; lsusb `0955:7321` → script injected fusee → `057e:2000`).
+- Kickstand host config `~/.config/kickstand/host` now points to `.171`; use explicit
+  `--host <switch-ip>` or `--host <second-switch-ip>`.

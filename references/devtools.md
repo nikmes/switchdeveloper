@@ -128,16 +128,22 @@ sys-ftpd for now — see S4 note).
   system UI. Non-monotonic DTS warnings are benign.
 - Managed dotnet SysDVR client needs ffmpeg 7+ (libavcodec.so.59) and SDL2; host has
   ffmpeg 6, so use RTSP mode. Zip staged `switch-deploy/sysdvr/SysDVR.zip`.
-- Post-reboot: sysmodule `sysmodule` pid 130 is present in gdb process list (boot2).
-  USB mode untested (no Switch USB device attached to host: `lsusb` shows no
-  `057e:xxxx`); RTSP capture requires a recording-enabled game running.
+- Post-reboot (both consoles): sysmodule `sysmodule` is present in gdb process list
+  (boot2) and port 6666 opens once network is up. USB mode untested (no Switch USB
+  device attached to host: `lsusb` shows no `057e:xxxx`); RTSP capture requires a
+  recording-enabled game running.
+- `.171` anomaly (2026-12-30): after Kickstand install + reboot, folder
+  `atmosphere/contents/00FF0000A53BB665/` was empty and SysDVR was absent from the
+  process list (config `/config/sysdvr/rtsp` and `SysDVR-conf.nro` were still present).
+  Re-uploading exefs/boot2.flag/toolbox.json and rebooting brought SysDVR back
+  (`sysmodule 129`, port 6666 open). Verify files if SysDVR stops appearing.
 
 ## Kickstand 0.1.2 (S3)
 
 - `Angle-Brackets/kickstand`, Rust sysmodule + NRO + PC CLI/MCP (47 MCP tools).
   Staging: `$HOME/switch-deploy/kickstand/` (nro, nsp, Linux tarball,
   `SHA256SUMS` verified).
-- Install/verify done on .165:
+- Install/verify done on .165 and .171 (pairing codes 994248 / 959410):
   1. Copy `kickstand.nro` → `/switch/kickstand/kickstand.nro`; open from hbmenu.
      Screen shows 6-digit pairing code; daemon TCP **28790**, discovery UDP 28791.
   2. PC: `kickstand discover`, `kickstand pair <CODE> --host <switch-ip>`.
@@ -150,6 +156,14 @@ sys-ftpd for now — see S4 note).
 - Verified commands: `ping`, `status`, `apps`, `resources`, `screenshot OUT.jpg`,
   `keep-awake [MIN]`, `run <local.nro>` (launches with full memory), `memory`,
   `threads`, `sysmodule status/install/enable`.
+- `.171` install quirks (2026-12-30): while Kickstand NRO runs in full title-override
+  mode, `sysmodule install` uploaded NSP/token but reported "the Album didn't open" and
+  left `pid: None`; `sysmodule start` brought it up (pid 138), `sysmodule enable` set
+  boot2, and after reboot `kickstand ping --host <second-switch-ip>` answered as
+  Sysmodule (pid 129) with boot2 true. `pair --host <second-switch-ip>` rewrote
+  `~/.config/kickstand/host` to `.171` — always pass `--host` when switching consoles.
+  `.171` auto-sleeps / loses Wi-Fi quickly at the lock screen; keep it awake or set
+  Auto-Sleep Never before long operations.
 - **Debug attach rule**: `memory`/`threads` fail with
   `attaching to the application as its debugger: 2001-0125 (result 0xfa01)` when the
   current app was not launched by Kickstand (e.g. hbmenu NRO via nxlink/override).

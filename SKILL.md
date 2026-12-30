@@ -85,14 +85,15 @@ source $HOME/dkproot/env.sh
   - `sys-ftpd` 1.0.5 rebuilt (fixed NPDM) — FTP on **5000**, `<user>`/`<password>`.
   - `switch/haze.nro` (USB File Transfer), `switch/daybreak.nro`,
     `switch/reboot_to_payload.nro`, `hbmenu.nro` 3.6.1, `hbl.nsp` 2.4.5.
-  - **.165 only (Sprint 01, 2026-12-30)**:
+  - **Both consoles (Sprint 01, completed 2026-12-30)**:
     - Atmosphère standalone GDB stub: `/atmosphere/config/system_settings.ini`
       `enable_standalone_gdbstub = u8!0x1`, TCP **22225** (always `detach` in gdb).
     - SysDVR 6.3 sysmodule `00FF0000A53BB665` (boot2), `/config/sysdvr/rtsp`,
-      `/switch/SysDVR-conf.nro`; RTSP `rtsp://<switch-ip>:6666/`.
+      `/switch/SysDVR-conf.nro`; RTSP `rtsp://<ip>:6666/`.
     - Kickstand 0.1.2 sysmodule `42000000004D4350` (boot2 verified across reboot) +
-      `/switch/kickstand/kickstand.nro`, daemon TCP 28790; host PC paired
-      (`~/.config/kickstand/`), CLI at
+      `/switch/kickstand/kickstand.nro`, daemon TCP 28790; host PC paired with both
+      (`~/.config/kickstand/`; `pair --host` updates `host` to the last console paired,
+      so pass `--host` explicitly when switching), CLI at
       `switch-deploy/kickstand/linux/kickstand-0.1.2-x86_64-unknown-linux-gnu/kickstand`.
       `memory`/`threads` only work on NROs launched via `kickstand run`; SD paths need
       `kickstand allow /switch` typed by the user (agent/script calls are refused).
@@ -100,8 +101,13 @@ source $HOME/dkproot/env.sh
       <project>` builds/deploys/launches/supervises. `libkickstand.a` built at
       `switch-deploy/kickstand/libkickstand` and linked into both projects (verified
       `kickstand reload` via next-load hook, same pid, no hbmenu).
-    - .171 still needs S1/S2/S3 when online (write system_settings.ini, copy SysDVR zip,
-      install Kickstand).
+  - `.171` notes: old sys-clk/Tesla overlay sysmodules remain alongside the new stack;
+    it auto-sleeps/drops Wi-Fi quickly at the lock screen, so keep it awake (interact via
+    Kickstand or set Auto-Sleep Never). When Kickstand NRO is running, `sysmodule
+    install` may fail to open the Album applet — use `sysmodule start`, `enable`, then
+    reboot and verify boot2 with `kickstand ping --host <second-switch-ip>`.
+    After one `.171` reboot the `atmosphere/contents/00FF0000A53BB665` folder was found
+    empty (SysDVR missing) — re-uploaded and reboot verified.
   - `switch/DBI/DBI.nro` + `dbi.config` (DBI 912, Russian UI), `switch/Goldleaf/Goldleaf.nro`
     (Goldleaf 1.2.1), `switch/tinfoil/tinfoil.nro` (Tinfoil 23.0 R6 applet NRO).
   - `switch/hello-switch/hello-switch.nro`, `switch/raylib-demo/raylib-demo.nro`.
