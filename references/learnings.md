@@ -558,3 +558,18 @@ and open questions. Keep verified facts separate from assumptions.
   on; lsusb `0955:7321` → script injected fusee → `057e:2000`).
 - Kickstand host config `~/.config/kickstand/host` now points to `.171`; use explicit
   `--host <switch-ip>` or `--host <second-switch-ip>`.
+
+## 2026-12-30 — Legacy cleanup on both consoles (via sys-ftpd)
+
+- Removed from `.171`: legacy sys-clk sysmodule `atmosphere/contents/00FF0000636C6BFF`,
+  old Tesla overlay loader `atmosphere/contents/420000000007E51A`, `/switch/.overlays`
+  (ovlmenu/ovlSysmodules/sys-clk/sys-patch), `/switch/sys-clk-manager.nro`, archived
+  `/switch/nxdumptool`. Kept `EdiZon` and `appstore`. Old `sys:clk`/`ovlloader`
+  processes remain until the next reboot.
+- Removed from both consoles: old 0.19.x leftovers `/atmosphere/fusee-secondary.bin`,
+  `/atmosphere/fusee-mtc.bin`, `/sept/`, and `/switch/.overlays` (only unused
+  sys-patch overlay on `.165`). Verified remaining `/atmosphere/contents`:
+  SysDVR `00FF0000A53BB665`, Kickstand `42000000004D4350`, sys-ftpd `420000000000000E`,
+  sys-patch `420000000000000B`, autopilot `4200000000004150`.
+- At cleanup time sys-autopilot HTTP on both consoles was wedged again (4150 reset);
+  deletions were done over sys-ftpd FTP (port 5000), which stayed responsive.

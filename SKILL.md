@@ -101,8 +101,10 @@ source $HOME/dkproot/env.sh
       <project>` builds/deploys/launches/supervises. `libkickstand.a` built at
       `switch-deploy/kickstand/libkickstand` and linked into both projects (verified
       `kickstand reload` via next-load hook, same pid, no hbmenu).
-  - `.171` notes: old sys-clk/Tesla overlay sysmodules remain alongside the new stack;
-    it auto-sleeps/drops Wi-Fi quickly at the lock screen, so keep it awake (interact via
+  - `.171` notes: legacy sys-clk/Tesla overlay sysmodule, `/switch/.overlays`,
+    `sys-clk-manager.nro` and archived `nxdumptool` were removed 2026-12-30 (`EdiZon`
+    and `appstore` kept); the old sys-clk/ovlloader processes stop at next reboot.
+    `.171` auto-sleeps/drops Wi-Fi quickly at the lock screen, so keep it awake (interact via
     Kickstand or set Auto-Sleep Never). When Kickstand NRO is running, `sysmodule
     install` may fail to open the Album applet — use `sysmodule start`, `enable`, then
     reboot and verify boot2 with `kickstand ping --host <second-switch-ip>`.
@@ -113,12 +115,11 @@ source $HOME/dkproot/env.sh
   - `switch/hello-switch/hello-switch.nro`, `switch/raylib-demo/raylib-demo.nro`.
   - .165 backups: SD `/atmosphere-0.19.5-backup.tar.gz` + host
     `switch-deploy/backup-0.19.5/`; .171 backup: `switch-deploy/backup-171-0.19.4/`
-    (910 files). .171 also has old sys-clk-era sysmodules in `atmosphere/contents`
-    (00FF0000636C6BFF, 0100000000001013, 054E4F4558454000, 420000000007E51A) — left
-    intact.
-- Old leftovers on SD (unused, harmless): `atmosphere/fusee-secondary.bin`,
-  `fusee-mtc.bin`, `/sept/`. No sigpatches for unsigned NSPs under 1.12.3 — use NRO
-  applets from hbmenu (old Tinfoil home NSP was removed for this reason).
+    (910 files).
+- Legacy SD leftovers from the 0.19.x era (`atmosphere/fusee-secondary.bin`,
+  `fusee-mtc.bin`, `/sept/`, `.overlays`) were removed from both consoles on
+  2026-12-30. No sigpatches for unsigned NSPs under 1.12.3 — use NRO applets from
+  hbmenu (old Tinfoil home NSP was removed for this reason).
 - Vita still at `<vita-ip>:1337/1338` (VitaCompanion).
 
 ## Build & deploy a homebrew (verified workflow)

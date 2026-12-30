@@ -85,10 +85,9 @@ curl -s -X POST http://<switch-ip>:4150/input/tap -H 'Content-Type: application/
 | Tinfoil 23.0 R6 | `/switch/tinfoil/tinfoil.nro` (+ db/licenses/socket.json) | Latest (`tinfoil.io/release.json` 23.0 R6); tinfoil.io downloads need browser UA+Referer. Applet NRO; needs title override/high memory. Old 2021 NSP home icon (`050000BADDAD0000`) removed because no sigpatches under 1.12.3 → "corrupted data". Backups `$HOME/switch-deploy/tinfoil/`. |
 | aio-switch-updater | `/switch/aio-switch-updater/` | present on .165 (2021 build) and .171; not updated. |
 | daybreak / reboot_to_payload | `/switch/*.nro` | 1.12.3 versions on both consoles. |
-| sys-clk-era sysmodules | `.171` contents only | 00FF0000636C6BFF, 0100000000001013, 054E4F4558454000, 420000000007E51A left intact after update. |
-| Atmosphère GDB stub | `/atmosphere/config/system_settings.ini` | `[atmosphere]\nenable_standalone_gdbstub = u8!0x1`; TCP **22225** (dmnt.gen2 replaces dmnt at boot). Verified .165; pending .171. See below. |
-| SysDVR 6.3 | sysmodule `00FF0000A53BB665` | `/atmosphere/contents/00FF0000A53BB665/{exefs.nsp,flags/boot2.flag,toolbox.json}`, `/config/sysdvr/rtsp` (RTSP mode), `/switch/SysDVR-conf.nro`. Verified .165; pending .171. See below. |
-| Kickstand 0.1.2 | sysmodule `42000000004D4350` + `/switch/kickstand/kickstand.nro` | `Angle-Brackets/kickstand`; sysmodule installed with boot2 **enabled**, PC CLI paired (host `.config/kickstand`). Verified on .165. See below. |
+| Atmosphère GDB stub | `/atmosphere/config/system_settings.ini` | `[atmosphere]\nenable_standalone_gdbstub = u8!0x1`; TCP **22225** (dmnt.gen2 replaces dmnt at boot). Verified both consoles. See below. |
+| SysDVR 6.3 | sysmodule `00FF0000A53BB665` | `/atmosphere/contents/00FF0000A53BB665/{exefs.nsp,flags/boot2.flag,toolbox.json}`, `/config/sysdvr/rtsp` (RTSP mode), `/switch/SysDVR-conf.nro`. Verified both consoles. See below. |
+| Kickstand 0.1.2 | sysmodule `42000000004D4350` + `/switch/kickstand/kickstand.nro` | `Angle-Brackets/kickstand`; sysmodule installed with boot2 **enabled**, PC CLI paired (host `.config/kickstand`). Verified on both consoles. See below. |
 
 Alternatives (not installed): `mtheall/ftpd` (standalone FTP app), `nxmtp` (old MTP
 sysmodule), `sys-hidplus` (network input; archived), `hb-appstore` (homebrew store),
