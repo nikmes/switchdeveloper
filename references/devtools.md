@@ -1,6 +1,6 @@
 # Switch homebrew devtools (installed + reference)
 
-Last updated: 2026-12-29. Both consoles (.165 fw 12.1.0 / .171 fw 10.1.0) run
+Last updated: 2026-12-30. Both consoles (.165 fw 12.1.0 / .171 fw 10.1.0) run
 Atmosphère 1.12.3 with the tools below installed and verified.
 
 ## sys-autopilot — closest VitaCompanion equivalent (installed on both)
@@ -77,7 +77,7 @@ curl -s -X POST http://<switch-ip>:4150/input/tap -H 'Content-Type: application/
 
 | Tool | Path | Version / notes |
 |---|---|---|
-| sys-ftpd | sysmodule `420000000000000E` | 1.0.5 **rebuilt** from source (address_space_type 1, force_debug false, `inputPoller(void*)` for libnx 4.12). Port 5000, user/pass `<user>/<password>`, config `/config/sys-ftpd/config.ini`; log only if `/config/sys-ftpd/logs/ftpd_log_enabled` exists. Verified on both consoles. |
+| sys-ftpd | sysmodule `420000000000000E` | 1.0.5 **rebuilt** from source (address_space_type 1, force_debug false, `inputPoller(void*)` for libnx 4.12). Port 5000, user/pass `<user>`/`<password>`, config `/config/sys-ftpd/config.ini`; log only if `/config/sys-ftpd/logs/ftpd_log_enabled` exists. Verified on both consoles. |
 | haze ("USB File Transfer") | `/switch/haze.nro` | Atmosphère bundled applet; MTP over USB; exits with PLUS. USB path not exercised from this host (no USB write perms/root). |
 | DBI 912 | `/switch/DBI/DBI.nro` + `dbi.config` | `rashevskyv/dbi` latest (`912ru`, Sep 2026). Russian-only UI upstream (issue #370). MTP responder (X), FTP 5000/6000, USB/network installs, file manager. PC backend staged `switch-deploy/dbi/dbibackend.tar.xz`. |
 | Goldleaf 1.2.1 | `/switch/Goldleaf/Goldleaf.nro` | `XorTroll/Goldleaf`, Sep 2026; logs/settings in `/switch/Goldleaf/`; Quark.jar staged `switch-deploy/goldleaf/Quark.jar` (java 9+). |
@@ -85,11 +85,93 @@ curl -s -X POST http://<switch-ip>:4150/input/tap -H 'Content-Type: application/
 | aio-switch-updater | `/switch/aio-switch-updater/` | present on .165 (2021 build) and .171; not updated. |
 | daybreak / reboot_to_payload | `/switch/*.nro` | 1.12.3 versions on both consoles. |
 | sys-clk-era sysmodules | `.171` contents only | 00FF0000636C6BFF, 0100000000001013, 054E4F4558454000, 420000000007E51A left intact after update. |
+| Atmosphère GDB stub | `/atmosphere/config/system_settings.ini` | `[atmosphere]\nenable_standalone_gdbstub = u8!0x1`; TCP **22225** (dmnt.gen2 replaces dmnt at boot). Verified .165; pending .171. See below. |
+| SysDVR 6.3 | sysmodule `00FF0000A53BB665` | `/atmosphere/contents/00FF0000A53BB665/{exefs.nsp,flags/boot2.flag,toolbox.json}`, `/config/sysdvr/rtsp` (RTSP mode), `/switch/SysDVR-conf.nro`. Verified .165; pending .171. See below. |
+| Kickstand 0.1.2 | sysmodule `42000000004D4350` + `/switch/kickstand/kickstand.nro` | `Angle-Brackets/kickstand`; sysmodule installed with boot2 **enabled**, PC CLI paired (host `.config/kickstand`). Verified on .165. See below. |
 
 Alternatives (not installed): `mtheall/ftpd` (standalone FTP app), `nxmtp` (old MTP
 sysmodule), `sys-hidplus` (network input; archived), `hb-appstore` (homebrew store),
-`SysDVR` (USB/network video), `NX-Shell` (file manager), Atmosphère standalone GDB stub
-(enable `enable_standalone_gdbstub` in `system_settings.ini`, TCP 22225).
+`NX-Shell` (file manager), `RandomTask-1/sys-ftpsrv` (modern ftpsrv-based FTP; keep
+sys-ftpd for now — see S4 note).
+
+## Atmosphère standalone GDB stub (S1)
+
+- Enable in `/atmosphere/config/system_settings.ini`:
+  `[atmosphere]` + `enable_standalone_gdbstub = u8!0x1`; reboot.
+- At boot dmnt.gen2 is launched instead of dmnt and listens on **22225**.
+- Attach with `$DEVKITPRO/devkitA64/bin/aarch64-none-elf-gdb`:
+  ```sh
+  aarch64-none-elf-gdb -batch -ex "set pagination off" \
+    -ex "target extended-remote <switch-ip>:22225" \
+    -ex "info os processes" -ex "detach"
+  ```
+- **Always `detach`** before gdb exits; a hard exit can leave the stub unresponsive
+  until reboot. `monitor wait application` suspends the next launch for attach.
+- Works alongside Kickstand: NROs launched by `kickstand run` remained debuggable
+  with the stub enabled (Kickstand attaches via svcDebugActiveProcess to apps it
+  launched; it cannot attach to an NRO launched from hbmenu/nxlink — see below).
+
+## SysDVR 6.3 (S2)
+
+- `exelix11/SysDVR`; layout above. Default config `/config/sysdvr/rtsp` = RTSP simple
+  network mode, no PC client needed:
+  ```sh
+  ffmpeg -hide_banner -loglevel warning -rtsp_transport tcp \
+    -i "rtsp://<switch-ip>:6666/" -t 4 -c copy -y /tmp/sysdvr-rtsp.mp4
+  ffprobe /tmp/sysdvr-rtsp.mp4   # h264 1280x720 + pcm_s16be 48 kHz stereo
+  ```
+  Needs a game with video recording enabled (CTR works); does not capture applets or
+  system UI. Non-monotonic DTS warnings are benign.
+- Managed dotnet SysDVR client needs ffmpeg 7+ (libavcodec.so.59) and SDL2; host has
+  ffmpeg 6, so use RTSP mode. Zip staged `switch-deploy/sysdvr/SysDVR.zip`.
+
+## Kickstand 0.1.2 (S3)
+
+- `Angle-Brackets/kickstand`, Rust sysmodule + NRO + PC CLI/MCP (47 MCP tools).
+  Staging: `$HOME/switch-deploy/kickstand/` (nro, nsp, Linux tarball,
+  `SHA256SUMS` verified).
+- Install/verify done on .165:
+  1. Copy `kickstand.nro` → `/switch/kickstand/kickstand.nro`; open from hbmenu.
+     Screen shows 6-digit pairing code; daemon TCP **28790**, discovery UDP 28791.
+  2. PC: `kickstand discover`, `kickstand pair <CODE> --host <switch-ip>`.
+  3. `kickstand sysmodule install sys-kickstand.nsp --host ...` opens Album applet
+     mode, uploads NSP + token, hot-swaps sysmodule (no reboot). Title id
+     `42000000004D4350`; token in `/kickstand/token.txt`.
+  4. `kickstand sysmodule enable` creates `boot2.flag`; disable with
+     `kickstand sysmodule disable`; rollback = delete
+     `/atmosphere/contents/42000000004D4350/` (+ `kickstand.nro`).
+- Verified commands: `ping`, `status`, `apps`, `resources`, `screenshot OUT.jpg`,
+  `keep-awake [MIN]`, `run <local.nro>` (launches with full memory), `memory`,
+  `threads`, `sysmodule status/install/enable`.
+- **Debug attach rule**: `memory`/`threads` fail with
+  `attaching to the application as its debugger: 2001-0125 (result 0xfa01)` when the
+  current app was not launched by Kickstand (e.g. hbmenu NRO via nxlink/override).
+  Launch homebrew through `kickstand run` (or `kickstand test` config) and the same
+  commands work and symbolize `nro+0x...`.
+- **SD allowlist**: scripted/agent CLI runs refuse paths outside Kickstand's dirs
+  (`/switch` etc.) with "outside the folders agents may read without asking". The
+  user can run `kickstand allow /switch` (add `--write`) in a terminal, or configure
+  `~/.config/kickstand/projects.json` (each project's dest folder is auto-allowed).
+  Local files uploaded via `kickstand run` go to `/switch/kickstand/` (allowed).
+- `run sdmc:/switch/hello-switch/hello-switch.nro` worked on hardware (screen showed
+  Hello homebrew); stdout stream printed nothing for that build (libnx printf may need
+  `-s`/console output path; not blocking).
+- **Hbmenu R+A gotcha**: the override key is checked when the title *actually
+  launches*, i.e. at the profile picker confirmation. Hold **R**, press **A**, keep R
+  held while selecting the user with A, then release. Releasing R before confirming
+  starts the game. Also: R+A override doesn't apply to system applets (News/NSO) —
+  those show "link to a Nintendo Account" / applet screens; use a real game tile.
+  Closing a suspended game: HOME → **X** ("Close the software...?") → RIGHT + A.
+
+## S4 — sys-ftpsrv vs sys-ftpd
+
+- `RandomTask-1/sys-ftpsrv` (Oct 2026): ftpsrv-based (sphaira's server), no heap,
+  resume/MLSD, per-device mounts, listens 5000; NSP layout
+  `atmosphere/contents/4200000000000F7B/`, config `/config/sys-ftpsrv/config.ini`.
+  Overlay requires Ultrahand + nx-ovlloader (HOS 16+), and it will not start without
+  a configured user/pass or anonymous login; conflicts with sys-ftpd on port 5000.
+- Decision (fw 12.1/10.1): keep verified **sys-ftpd** on both consoles. Park
+  sys-ftpsrv with the HOS 16+ overlay stack (switch when firmware is updated).
 
 ## Deploy / launch plumbing
 
@@ -105,3 +187,28 @@ sysmodule), `sys-hidplus` (network input; archived), `hb-appstore` (homebrew sto
 - **Files on SD via USB**: haze (MTP), DBI MTP (X), Goldleaf/Quark, or sys-ftpd/FTP.
 - **Host note**: no avahi/dns-sd and `/etc/nsswitch.conf` has no mdns resolver, so
   `*.local` names won't resolve here; use the IPs.
+
+## Further dev/debug tools (surveyed 2026-12-30)
+
+- **Kickstand** (`Angle-Brackets/kickstand` v0.1.2): **installed & verified on .165
+  (S3)** — sysmodule boot2 + NRO + PC CLI paired; works on fw 12.1.0. Rust
+  sysmodule/NRO + PC CLI/MCP (~47 tools): one-call build/test, full-memory run_nro via
+  hbl title override, hot-reload + libkickstand, screenshots/wait_screen/GIF/audio,
+  input/macros, backtrace symbolization/crash decode, memory read/write, SD
+  grep/tail, keep_awake, reboot to Hekate/UMS.
+- **Atmosphère GDB stub** (built-in): **enabled & verified on .165 (S1)** —
+  `enable_standalone_gdbstub = u8!0x1` in `[atmosphere]` of
+  `/atmosphere/config/system_settings.ini`, TCP 22225, `aarch64-none-elf-gdb` →
+  `target extended-remote <ip>:22225`.
+- **SysDVR** v6.3 (`exelix11/SysDVR`): **installed & verified on .165 (S2)** —
+  sysmodule `00FF0000A53BB665` + SysDVR-conf.nro; RTSP `rtsp://<ip>:6666/` streams
+  720p30 H264 + 48 kHz stereo for games with video recording enabled (fw 6.0.0+;
+  optional dvr-patches). PC Linux flatpak not needed in RTSP mode.
+- **Ultrahand overlays** (`ppkantorski/Ultrahand-Overlay` v2.6.5 + nx-ovlloader;
+  Status-Monitor-Overlay, ovl-sysmodules, FPSLocker, sys-clk, ReverseNX-RT, QuickNTP):
+  require **HOS 16.0.0+** — unavailable on fw 12.1/10.1 without firmware update.
+- **sys-ftpsrv** (`RandomTask-1/sys-ftpsrv`): modern ftpsrv-based FTP sysmodule
+  (resume/MLSD, no heap, per-device mounts); conflicts port 5000 with sys-ftpd; overlay
+  needs Ultrahand.
+- Others: EdiZon-SE (cheats/memory), sys-con (third-party pads), NX-Shell (old),
+  nxmtp (old), nxdumptool (archived).

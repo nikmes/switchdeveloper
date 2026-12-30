@@ -289,8 +289,8 @@ and open questions. Keep verified facts separate from assumptions.
 
 - Ported a complete 2D game (single C source tree, raylib 6 API, ~6.6 MB NRO) to Switch
   with a dedicated platform HAL; no raylib-nx/game-source forks. Toolchain:
-  `source /home/switchdev/dkproot/env.sh` (for `cavedev`, `$HOME` is `/home/cavedev`, so
-  the absolute `/home/switchdev/dkproot/env.sh` path matters), devkitA64 GCC 15.2.0,
+  `source $HOME/dkproot/env.sh` (for `<agent-user>`, `$HOME` is `<agent-home>`, so
+  the absolute `$HOME/dkproot/env.sh` path matters), devkitA64 GCC 15.2.0,
   libnx 4.12.0, local raylib-nx checkout reports `RAYLIB_VERSION "6.5-dev"` with
   `src/libraylib.a` sha256
   `9d1a42860cb7668388e928476a8407beb2bfd455772346a162ad26e7a24aab28`.
@@ -350,3 +350,131 @@ and open questions. Keep verified facts separate from assumptions.
   desktop/device, PSP default/CAVE_TEST/TITLE_TEST and PSP preprocess token check.
 - Open items: Switch sleep/Home lifecycle on real hardware; Switch 3D backend (raylib-nx
   GLES2 `Camera3D`/meshes) spike.
+## 2026-12-30 — USB RCM fusee.bin injection from host works
+
+- Host now has passwordless sudo (`sudo -n true` OK). Earlier "no sudo" note is stale.
+- Prepared `$HOME/switch-deploy/inject_fusee.py` + pyusb venv
+  `$HOME/.venvs/usb`, payload `$HOME/switch-deploy/fusee.bin`
+  (1.12.3, sha db98505a…). Run:
+  `sudo -n $HOME/.venvs/usb/bin/python $HOME/switch-deploy/inject_fusee.py`
+- RCM device: USB `0955:7321` (APX, "Switch [Tegra Erista] recovery mode"), EP 0x01
+  bulk OUT / 0x81 bulk IN, read 16-byte device ID, send RCM payload chunks of 0x1000
+  (pad zero chunk if chunk count even), then trigger exploit.
+- IMPORTANT Linux quirk: the Fusée Gelée trigger is a control-IN request of length
+  0x7000; libusb and synchronous `USBDEVFS_CONTROL` both fail with EINVAL (kernel caps
+  sync control at 4096). The working trigger is an async **USBDEVFS_SUBMITURB control
+  URB** (type=2, endpoint 0, buffer = 8-byte setup `81 00 0000 0000 007000` + 0x7000 data,
+  buffer_length 0x7008 via ioctl 0xC0185500? no — SUBMITURB = _IOR('U',10,56)=0x8038550A).
+  After submitting, the RCM USB device disappears and the console boots.
+- Successful run on 2026-12-30: injected `fusee.bin` into the attached console (.165);
+  it booted Atmosphère 1.12.3 (fw 12.1.0) and re-enumerated as normal HID `057e:2000`;
+  sys-autopilot 4150 came back after boot.
+- If a failed trigger leaves the RCM device stalled (device-ID read times out, bulk
+  writes EPIPE), power-cycle the Switch and re-enter RCM (unplug, hold Power ~12s, then
+  hold Vol+ + Power and plug USB).
+
+## 2026-12-30 — Dev/debug tooling survey (what fits fw 10.1/12.1)
+
+- Already installed/working: sys-autopilot 1.6.0 (4150 REST+MCP), sys-ftpd (5000),
+  sys-patch 1.6.3.1, hbmenu NetLoader + nxlink (-s stdout), haze, DBI 912, Goldleaf 1.2.1,
+  Tinfoil 23.0 R6, nsp-forwarder 0.8, USB RCM injector, sys-clk + old Tesla ovlloader
+  on .171.
+- Built into Atmosphère (easy, not yet enabled): standalone GDB stub
+  `[atmosphere] enable_standalone_gdbstub = u8!0x1` in
+  `/atmosphere/config/system_settings.ini`, TCP 22225, `aarch64-none-elf-gdb`
+  `target extended-remote <ip>:22225`.
+- `Angle-Brackets/kickstand` v0.1.2 (Nov 2026, new 2★): Rust sysmodule + NRO + PC
+  CLI/MCP (47 tools): one-call test_build, run_nro full memory via hbl title override
+  (no button), reload_nro hot reload + libkickstand hook, screenshots/wait_screen/
+  record_gif/audio, input/macros/type_text, thread backtraces + addr2line symbolize,
+  crash/fatal report decode, memory read/write, SD grep/tail, keep_awake, warm reboot
+  to Hekate/UMS. Tested by author on HOS 23.0.1; compatibility with fw 10.1/12.1
+  unverified. Assets: kickstand.nro, sys-kickstand.nsp, Linux x86_64 tarball.
+  Sysmodule boot2 flag off recommended while testing (recover by deleting contents dir).
+- `exelix11/SysDVR` v6.3 (Feb 2026, active): sysmodule
+  `atmosphere/contents/00FF0000A53BB665/` + `switch/SysDVR-conf.nro`; streams 720p30
+  H264 + 48k audio to PC via USB/Wi-Fi for games with video recording enabled (optional
+  dvr-patches); requires fw 6.0.0+ -> compatible; USB not when docked; doesn't capture
+  applet homebrew/system UI. PC client Linux flatpak. Zip staged at
+  `switch-deploy/sysdvr/SysDVR.zip`.
+- Overlay ecosystem (`ppkantorski/Ultrahand-Overlay` v2.6.5 + nx-ovlloader v2.0.4,
+  Status-Monitor-Overlay Dec 2026, ovl-sysmodules, FPSLocker, sys-clk, ReverseNX-RT,
+  QuickNTP, Fizeau, NX-FanControl): **requires HOS 16.0.0+**, so NOT usable on fw
+  12.1.0/10.1.0 without a firmware update. Legacy Tesla/ovlloader exists on .171 only.
+- `RandomTask-1/sys-ftpsrv` (Oct 2026, ftpsrv-based, resume/MLSD, no heap, per-device
+  mounts; overlay needs Ultrahand) — optional modern FTP sysmodule; conflicts port 5000
+  with sys-ftpd.
+- Other: `tomvita/EdiZon-SE` (Jan 2026, cheats/memory training), `cathery/sys-con`
+  (2024, third-party pads), `joel16/NX-Shell` (2022), `nxdumptool` archived,
+  `nxmtp` old (2020).
+
+- Created Sprint 01 plan at `$HOME/switch-homebrew/sprint-01-devtools.md`:
+  S1 GDB stub (port 22225), S2 SysDVR v6.3 video/audio capture, S3 Kickstand v0.1.2
+  trial (test NRO on fw 12.1 first), S4 sys-ftpsrv evaluation, S5 skill wrap-up.
+  Parked pending HOS 16+: Ultrahand/nx-ovlloader + Status Monitor/ovl-sysmodules/
+  FPSLocker/sys-clk/ReverseNX-RT/QuickNTP/Fizeau/NX-FanControl/sys-ftpsrv overlay.
+
+## 2026-12-30 — Sprint 01 progress (GDB stub, SysDVR)
+
+- S1: wrote `/atmosphere/config/system_settings.ini` = `[atmosphere]\nenable_standalone_gdbstub = u8!0x1`
+  on .165, rebooted; port 22225 open; `aarch64-none-elf-gdb -batch -ex "target extended-remote
+  <switch-ip>:22225" -ex "info os processes"` lists all processes (incl. autopilot 127,
+  sys-ftpd 128, sysmodule/SysDVR 130). Quirk: if gdb exits without `detach`, the stub can
+  stop answering until console reboot; always include `-ex detach` (or reboot).
+  .171 still offline/asleep — config pending there.
+- S2: installed SysDVR v6.3 zip on .165: atmosphere/contents/00FF0000A53BB665/{exefs.nsp,
+  flags/boot2.flag,toolbox.json}, config/sysdvr/rtsp, switch/SysDVR-conf.nro. Rebooted;
+  GDB process list shows `sysmodule` pid130 (NPDM program name is "sysmodule"). Default
+  mode = RTSP simple network (config/sysdvr/rtsp marker exists) → `rtsp://<ip>:6666/`
+  (no client needed; wiki Network-RTSP-mode). Managed dotnet client needs ffmpeg 7+
+  (expects libavcodec.so.59/...; host has ffmpeg 6 libavcodec.so.60) and SDL2.so symlink;
+  not needed for RTSP mode.
+- Console auto-sleeps quickly when idle (~1-2 min), dropping 4150/22225/6666; keep awake
+  (disable Auto-Sleep or send input/keep_awake) when testing. .165 was asleep before
+  RTSP test could run; need a recording-enabled game running for SysDVR output.
+
+## 2026-12-30 — Sprint 01 finish: Kickstand (S3), sys-ftpsrv eval (S4), skill (S5)
+
+- S3 Kickstand v0.1.2 on .165: SHA256SUMS OK (`kickstand.nro`,
+  `sys-kickstand.nsp`, Linux x86_64 tarball); host CLI extracted at
+  `switch-deploy/kickstand/linux/kickstand-0.1.2-x86_64-unknown-linux-gnu/kickstand`.
+  Uploaded `kickstand.nro` → `/switch/kickstand/kickstand.nro` (sha256 72c75946…).
+- Launching hbmenu via R+A is timing-sensitive: the override key is checked when the
+  title actually starts, i.e. after picking the user in the profile picker. Hold R,
+  press A at the picker, keep R held until the title boots, then release. Earlier
+  attempts released R before confirming and just launched the selected game. Also R+A
+  does not override system applets (News / NSO → "link to a Nintendo Account" dialog);
+  select a game tile. Close suspended game: HOME → X ("Close the software…?") →
+  RIGHT → A.
+- Used `nxlink -a <switch-ip> kickstand.nro` (after pressing Y in hbmenu) to start
+  the NRO; screen showed pairing code 994248, daemon on TCP 28790 (discovery UDP 28791).
+  `kickstand discover` found it; `kickstand pair 994248 --host <switch-ip>` succeeded.
+- Verified tools: `ping` (`rtt 1.8 ms`), `status`, `apps` (lists installed titles),
+  `resources`, `screenshot /tmp/ksshot.jpg`, `keep-awake 30`,
+  `sysmodule install sys-kickstand.nsp` (opens Album applet mode, uploads NSP+token,
+  hot-swaps sysmodule in ~12 s, no reboot), `sysmodule enable` (boot2.flag),
+  `run <local.nro>` (launched hello-switch with full memory, pid 153),
+  `memory`, `threads` (backtraces `nro+0x…`).
+- Debug attach gotcha: `memory`/`threads` on the Kickstand NRO itself failed with
+  `attaching to the application as its debugger: 2001-0125 (result 0xfa01)` because
+  it was launched by nxlink/hbmenu. After `kickstand run hello-switch.nro`, both worked
+  (NRO at 0x219273000, 1 thread, symbolized stack). Rule: Kickstand can only debug
+  apps it launched (svcDebugActiveProcess) — launch through `kickstand run`/`test`.
+- Kickstand sysmodule title id `42000000004D4350`; token `/kickstand/token.txt`;
+  boot2 enabled. Rollback: `kickstand sysmodule disable` (or delete
+  `/atmosphere/contents/42000000004D4350/`) and delete `/switch/kickstand/kickstand.nro`.
+- SD allowlist: CLI (`ls /switch`, `run sdmc:/switch/...`) refused with
+  "outside the folders agents may read without asking"; user must type
+  `kickstand allow /switch` (add `--write`) in a terminal, or add a `projects.json`
+  entry. Local uploads via `kickstand run` land in `/switch/kickstand/` (allowed).
+- S4 sys-ftpsrv (`RandomTask-1/sys-ftpsrv`, Oct 2026, ftpsrv-based, no heap,
+  resume/MLSD, title id `4200000000000F7B`, port 5000, config
+  `/config/sys-ftpsrv/config.ini`, won't start without user/pass or anonymous, overlay
+  requires Ultrahand): keep sys-ftpd on fw 12.1/10.1; park sys-ftpsrv with the HOS 16+
+  overlay stack.
+- S5: updated `SKILL.md`, `references/devtools.md`, `references/learnings.md`.
+  Backups verified present: host `switch-deploy/backup-0.19.5/`,
+  `backup-171-0.19.4/`, SD `/atmosphere-0.19.5-backup.tar.gz`.
+- Remaining: .171 is asleep — S1 (write system_settings.ini + reboot), S2 (SysDVR
+  files), S3 (Kickstand) still pending there; parked HOS 16+ stack waits for firmware
+  update.

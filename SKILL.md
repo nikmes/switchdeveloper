@@ -15,8 +15,9 @@ learn more (see **Maintaining this skill** at the bottom).
 | Task | Read |
 |---|---|
 | Install/extract/repair toolchain, host workarounds, build verification, raylib build | [`references/setup.md`](references/setup.md) |
-| Runtime devtools, sys-autopilot API, FTP/haze/DBI/Goldleaf/Tinfoil, NetLoader | [`references/devtools.md`](references/devtools.md) |
+| Runtime devtools, sys-autopilot API, GDB stub, SysDVR, Kickstand, FTP/haze/DBI/Goldleaf/Tinfoil, NetLoader | [`references/devtools.md`](references/devtools.md) |
 | Chronological log of what we did/learned, incidents and fixes | [`references/learnings.md`](references/learnings.md) |
+| Active devtools sprint (GDB stub, SysDVR, Kickstand, sys-ftpsrv; HOS16+ parked) | `$HOME/switch-homebrew/sprint-01-devtools.md` |
 
 ## Two SDK choices
 
@@ -72,14 +73,31 @@ source /home/switchdev/dkproot/env.sh
   host `$HOME/switch-deploy/fusee.bin`.
 - **hbmenu**: both have `/atmosphere/config/override_config.ini` enabling hold **R** +
   **A** on any game (title override/high-memory). Without it (default in 1.12.3) R+A just
-  starts the game. Album also opens hbmenu applet mode.
+  starts the game. Album also opens hbmenu applet mode. **Timing**: the override is
+  checked when the title actually launches — hold R through the profile picker and press
+  A on the user, then release; releasing R before confirming launches the game. R+A does
+  not override system applets (News/NSO) — pick a real game tile. Close a suspended game:
+  HOME → **X** → RIGHT → A.
 - **Both consoles run** (verified):
   - `sys-autopilot` 1.6.0 sysmodule — HTTP/MCP on **4150**, no auth (`/status`, files,
     screenshot, input, install/titles/saves, power). **Never call `POST /power/restart`**
     unless you intend a reboot via `reboot_payload.bin` (see incident below).
-  - `sys-ftpd` 1.0.5 rebuilt (fixed NPDM) — FTP on **5000**, `<user>/<password>`.
+  - `sys-ftpd` 1.0.5 rebuilt (fixed NPDM) — FTP on **5000**, `<user>`/`<password>`.
   - `switch/haze.nro` (USB File Transfer), `switch/daybreak.nro`,
     `switch/reboot_to_payload.nro`, `hbmenu.nro` 3.6.1, `hbl.nsp` 2.4.5.
+  - **.165 only (Sprint 01, 2026-12-30)**:
+    - Atmosphère standalone GDB stub: `/atmosphere/config/system_settings.ini`
+      `enable_standalone_gdbstub = u8!0x1`, TCP **22225** (always `detach` in gdb).
+    - SysDVR 6.3 sysmodule `00FF0000A53BB665` (boot2), `/config/sysdvr/rtsp`,
+      `/switch/SysDVR-conf.nro`; RTSP `rtsp://<switch-ip>:6666/`.
+    - Kickstand 0.1.2 sysmodule `42000000004D4350` (boot2) +
+      `/switch/kickstand/kickstand.nro`, daemon TCP 28790; host PC paired
+      (`~/.config/kickstand/`), CLI at
+      `switch-deploy/kickstand/linux/kickstand-0.1.2-x86_64-unknown-linux-gnu/kickstand`.
+      `memory`/`threads` only work on NROs launched via `kickstand run`; SD paths need
+      `kickstand allow /switch` typed by the user (or a `projects.json` entry).
+    - .171 still needs S1/S2/S3 when online (write system_settings.ini, copy SysDVR zip,
+      install Kickstand).
   - `switch/DBI/DBI.nro` + `dbi.config` (DBI 912, Russian UI), `switch/Goldleaf/Goldleaf.nro`
     (Goldleaf 1.2.1), `switch/tinfoil/tinfoil.nro` (Tinfoil 23.0 R6 applet NRO).
   - `switch/hello-switch/hello-switch.nro`, `switch/raylib-demo/raylib-demo.nro`.
@@ -222,10 +240,19 @@ source /home/switchdev/dkproot/env.sh
 
 ## Known environment blockers (host)
 
-- No `sudo`; `apt.devkitpro.org`/`devkitpro.org`/`switchbrew.org` Cloudflare 403;
-  Docker socket root-only; GitHub works. No USB device write permission on host.
+- Passwordless `sudo -n` works on host (as of 2026-12-30). `apt.devkitpro.org`/
+  `devkitpro.org`/`switchbrew.org` still Cloudflare 403; Docker socket root-only;
+  GitHub works.
+- USB RCM injection: `sudo -n $HOME/.venvs/usb/bin/python
+  $HOME/switch-deploy/inject_fusee.py` injects `switch-deploy/fusee.bin`
+  into an attached Switch in RCM (devices `0955:7321`); trigger uses an async
+  `USBDEVFS_SUBMITURB` control URB (sync libusb/USBDEVFS_CONTROL EINVAL at 0x7000).
+  After a stalled failed attempt, power-cycle/re-enter RCM. Verified: .165 booted
+  1.12.3 and re-enumerated as `057e:2000`.
 - `haze` over USB from this host is untested (needs USB permissions / a PC host).
-- GDB stub (22225), `sys-hidplus`, SysDVR not installed/tested.
+- `sys-hidplus` not installed; HOS 16+ overlay stack (Ultrahand, Status Monitor,
+  ovl-sysmodules, FPSLocker, sys-clk, ReverseNX-RT, QuickNTP, Fizeau, NX-FanControl,
+  sys-ftpsrv) parked until a firmware update.
 - Exact newest devkitPro packages (GCC 16.2, Dec 2026) require working pacman elsewhere.
 
 ## Maintaining this skill
