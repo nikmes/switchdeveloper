@@ -549,7 +549,7 @@ and open questions. Keep verified facts separate from assumptions.
   `sysmodule install` uploaded NSP+token but failed "the Album didn't open" (NRO in
   full override mode), status installed=true pid=None. `sysmodule start` → pid 138,
   `sysmodule enable` → boot2 true. After `kickstand exit`/reboot, Kickstand answered
-  as Sysmodule pid 129 boot2 true (`kickstand ping --host <second-switch-ip>`); verified again after
+  as Sysmodule pid 129 boot2 true (`kickstand ping --host .171`); verified again after
   the final SysDVR re-upload reboot (pid 130 sys-kicksta).
 - Network/sleep: `.171` repeatedly went unreachable after ~1-2 min at lock screen
   (ping fail, autopilot timeouts) and recovered when user woke it; Kickstand ping works
@@ -568,8 +568,26 @@ and open questions. Keep verified facts separate from assumptions.
   processes remain until the next reboot.
 - Removed from both consoles: old 0.19.x leftovers `/atmosphere/fusee-secondary.bin`,
   `/atmosphere/fusee-mtc.bin`, `/sept/`, and `/switch/.overlays` (only unused
-  sys-patch overlay on `.165`). Verified remaining `/atmosphere/contents`:
+  sys-patch overlay on .165). Verified remaining `/atmosphere/contents`:
   SysDVR `00FF0000A53BB665`, Kickstand `42000000004D4350`, sys-ftpd `420000000000000E`,
   sys-patch `420000000000000B`, autopilot `4200000000004150`.
 - At cleanup time sys-autopilot HTTP on both consoles was wedged again (4150 reset);
   deletions were done over sys-ftpd FTP (port 5000), which stayed responsive.
+
+## 2026-12-30 — Remote reboot both consoles via Kickstand + temporary hekate payload
+
+- When sys-autopilot HTTP was wedged, remote reboot was done without RCM:
+  1. Upload the matching Hekate payload (`hekate_ctcaer_5.5.8.bin` → .165,
+     `hekate_ctcaer_5.5.7.bin` → .171, from GitHub release zips, `ICTC` at 0x118) to
+     `/atmosphere/reboot_payload.bin` via sys-ftpd FTP; verify sha256 by download.
+  2. `kickstand reboot 1 --yes --host <ip>` (Hekate entry 1: "Atmosphere CFW" on .165,
+     "CFW (sysMMC)" on .171). Kickstand patches Hekate boot_cfg and reboots via bpc:ams.
+  3. Wait for sys-autopilot `/status` (uptime small), then restore
+     `/atmosphere/reboot_payload.bin` = 1.12.3 `fusee.bin` (sha db98505a…) via
+     autopilot PUT and verify hash. Never leave Hekate payload in reboot_payload.
+- Both consoles came back into CFW in ~16–30 s; `.171` process list after reboot showed
+  legacy `sys:clk`/`ovlloader` gone; remaining sysmodules: SysDVR `sysmodule`,
+  `sys-kicksta`, `sys-ftpd`, `autopilot`, sys-patch.
+- Released consoles: `kickstand keep-awake 0` on both ends our 30-min lease so normal
+  sleep timers apply for the next agent. Note sys-autopilot HTTP `4150` reset while
+  consoles went to sleep (Kickstand/GDB/FTP did not answer after sleep either).
