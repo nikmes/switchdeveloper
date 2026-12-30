@@ -55,8 +55,9 @@ curl -s -X POST http://<switch-ip>:4150/input/tap -H 'Content-Type: application/
 ### Launching an NRO by hand vs remote automation
 
 - **Title override (full app mode):** on the home menu hold **R** + press **A** on a game;
-  the first R+A opens the user-confirm screen and a **second R+A** confirms the user and
-  opens hbmenu. Navigate to the NRO and press A. If `override_config.ini` is missing or
+  the first R+A opens the user-confirm screen; hold **R** and press **A** on the user
+  (keep R held until the title starts) to confirm and open hbmenu. Releasing R before
+  confirming starts the game. Navigate to the NRO and press A. If `override_config.ini` is missing or
   `override_any_app_key` is not set, R+A just starts the game.
 - **Album applet (applet mode, remote-friendly):** from the home menu press DOWN to the
   circular icons, navigate to the Album icon, press A. Atmosphère opens hbmenu in Applet

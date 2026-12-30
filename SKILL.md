@@ -131,8 +131,8 @@ source $HOME/dkproot/env.sh
    (JSON hash field is `hash`; parent dirs are auto-created.) Deploy to both `.165` and
    `.171` when useful.
 3. Launch on console: hold **R** + press **A** on any game; the first R+A opens the
-   user-confirm screen and a **second R+A** confirms the user and opens hbmenu (title
-   override). Then open the app folder/NRO. Verify with
+   user-confirm screen; hold **R** and press **A** on the user (keep R held until the
+   title starts) to confirm and open hbmenu (title override). Then open the app folder/NRO. Verify with
    `curl :4150/screenshot -o shot.jpg` (ReadMediaFile/OCR).
    - Album applet → hbmenu (**Applet Mode**) is the remote-automatable fallback: from the
      home menu press DOWN, navigate to the Album icon, press A. It runs NROs fine (a
