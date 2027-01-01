@@ -591,3 +591,44 @@ and open questions. Keep verified facts separate from assumptions.
 - Released consoles: `kickstand keep-awake 0` on both ends our 30-min lease so normal
   sleep timers apply for the next agent. Note sys-autopilot HTTP `4150` reset while
   consoles went to sleep (Kickstand/GDB/FTP did not answer after sleep either).
+
+## 2027-01-01 — Creepers Crawl Switch hardware verification + polish defaults (both Erisa online)
+
+- Both consoles (`192.168.0.165` fw 12.1.0, `192.168.0.171` fw 10.1.0, Atmosphère 1.12.3)
+  answered sys-autopilot 4150 and Kickstand 28790. Verified sprint 042 audio-preload worker
+  on both (`BOOT threads backend=switch limit=2`, `CAVE thread create name=audio_preload ...
+  stack=65536 prio=0`, `CAVE preload worker=1 dirs=4 dir0=sdmc:/switch/creepers-crawl/audio/`,
+  title `source=wait waited_ms=7` on .165 / `288` on .171, prefetch ready both tracks,
+  `STATS 16.619 ms / 60.17 fps` and `16.626 / 60.15`, clean `DONE frames 600`).
+- **Kickstand CLI from another user:** the paired token lives in
+  `~/.config/kickstand/token` (mode 600) of the user who paired. Copying it (e.g. with
+  `sudo -n cat ... > ~/.config/kickstand/token`, without printing) into the agent user's
+  config lets `kickstand --host <ip>` commands work. Do not commit/print the token.
+- **Kickstand `run` facts:** takes a local NRO (stages it to `/switch/kickstand/<name>.nro`
+  and launches via hbmenu through the "Creepers Crawl" home tile). SD paths such as
+  `/switch/creepers-crawl/x.nro` are refused unless the folder is in `kickstand allow`
+  (typed by the user), so pass the local NRO. There is no `--wifi` flag for `run`
+  (`put` has it); run tries USB for ~10 s then falls back to Wi-Fi NetLoader.
+  `run` opens a local stdout listener on **port 28771**, so only one `kickstand run` at a
+  time per host (parallel runs fail `Address already in use (os error 98)`).
+  If the NRO does not connect nxlink stdout, `run` returns before the game exits; wait by
+  polling the game's SD log for its exit marker, and remember exFAT/FAT keeps an open
+  log's size at 0 until close (do not DELETE the log while the app runs).
+- **`kickstand force-quit`** leaves the home menu "The software was closed because an error
+  occurred" dialog; tap A (autopilot `/input/tap`) to dismiss it.
+- **Simplest remote launch for Creepers Crawl:** the home-menu tile "Creepers Crawl"
+  (forwarder NSP titleId `01a769339be39000`) launches `/switch/creepers-crawl/creepers-crawl.nro`
+  when selected; sys-autopilot `/input/tap` `{"buttons":["A"]}` starts it directly (no
+  R+A/hbmenu). Done on both consoles; then use virtual DOWN/B/A/MINUS to reach
+  options/credits/high-score/pause. `/screenshot` stayed reliable while home/game was
+  running (still avoid boot/lock transitions).
+- **Game polish hardware results (sprint 033):** all 600-frame `CAVE_TEST` arms held
+  60.12–60.21 fps on both units (base, wide glow, shafts, crisp, post 480, post native,
+  all-on). Accepted defaults now ON on Switch: post native 1280×720 RT, wide glow, shafts,
+  crisp text Option B. **Crisp text + 480×272 post RT is broken on hardware** (1× logical
+  RT minifies the 2× glyph atlas 2:1 with point sampling: garbled title/HUD text);
+  `platform/common/ui_text_crisp.c` now disables crisp when `CAVE_POST && !CAVE_POST_NATIVE`
+  and logs `CAVE text crisp=0 post480=1 (requires CAVE_POST_NATIVE)` (verified 480 post
+  fallback at 60.12 fps). Final production NRO 6,492,216 B sha256
+  `3235fd90…` deployed to both SD cards and running at title; screenshots archived in the
+  game repo `screenshots/switch-*.jpg`.

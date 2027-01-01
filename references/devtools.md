@@ -73,6 +73,15 @@ curl -s -X POST http://<switch-ip>:4150/input/tap -H 'Content-Type: application/
   app. Back out with the app's QUIT GAME / pause menu where available.
 - **NetLoader/nxlink** remains the way to get stdout (`nxlink -a <ip> -s app.nro`) after
   pressing Y in hbmenu on TCP 28280; never scan/probe 28280.
+- **Home-menu forwarder tiles** (e.g. "Creepers Crawl", titleId `01a769339be39000`) launch
+  their NRO directly when selected and virtual **A** is tapped via sys-autopilot — the
+  simplest remote start for a game, with no hbmenu/R+A needed. `kickstand run <local.nro>`
+  stages the NRO under `/switch/kickstand/` and launches via hbmenu; it binds local port
+  **28771** for NRO stdout (run one at a time per host) and returns before exit when the NRO
+  does not connect nxlink stdout (poll the game's SD log for its exit marker; exFAT shows
+  size 0 until the log closes). `kickstand force-quit` leaves a home-menu "software closed
+  because an error occurred" dialog — tap A to dismiss. The Kickstand CLI needs
+  `~/.config/kickstand/token` (copy from the paired user's config without printing).
 
 ## Installed tools / applets (SD `/switch/`)
 
